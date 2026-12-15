@@ -1,32 +1,20 @@
-#BUILD THE SERVER IMAGE
-FROM cm2network/steamcmd:root
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS depotdownloader
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl \
-    unzip \
-    procps \
-    jq \
-    xvfb \
-    xauth \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
-
-# Install .NET 8 runtime (required for DepotDownloader)
-RUN curl -sL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh && \
-    chmod +x /tmp/dotnet-install.sh && \
-    /tmp/dotnet-install.sh --channel 8.0 --runtime dotnet --install-dir /usr/share/dotnet && \
-    ln -s /usr/share/dotnet/dotnet /usr/bin/dotnet && \
-    rm /tmp/dotnet-install.sh
-
-# Download DepotDownloader
 ARG DEPOT_DOWNLOADER_VERSION=3.4.0
-RUN curl -sL \
-    "https://github.com/SteamRE/DepotDownloader/releases/download/DepotDownloader_${DEPOT_DOWNLOADER_VERSION}/DepotDownloader-linux-x64.zip" \
-    -o /tmp/dd.zip && \
-    mkdir -p /depotdownloader && \
-    unzip /tmp/dd.zip -d /depotdownloader && \
-    chmod +x /depotdownloader/DepotDownloader && \
-    rm /tmp/dd.zip
+RUN git clone --depth 1 --branch DepotDownloader_${DEPOT_DOWNLOADER_VERSION} \
+      https://github.com/SteamRE/DepotDownloader.git /src
+
+WORKDIR /src/DepotDownloader
+
+RUN rm -f /src/global.json && \
+    grep -rlE 'net9\.0' /src --include=*.csproj --include=*.props | xargs -r sed -i 's/net9\.0/net10.0/g' && \
+    dotnet publish -c Release -r linux-x64 --self-contained true \
+      -p:PublishSingleFile=true \
+      -o /out
+
+FROM debian:trixie-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
 
 # Install wine because the server is a windows executable and we want to run it on linux
 ARG WINE_BRANCH=stable
@@ -39,6 +27,9 @@ RUN dpkg --add-architecture i386 \
     && ln -s /opt/wine-$WINE_BRANCH/bin/* /usr/local/bin/ \
     && apt-get autoremove --purge && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+
+COPY --from=depotdownloader /out/ /depotdownloader/
+RUN chmod +x /depotdownloader/DepotDownloader
 
 LABEL maintainer="support@indifferentbroccoli.com" \
     name="indifferentbroccoli/enshrouded-server-docker" \
