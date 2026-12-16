@@ -65,20 +65,11 @@ CheckUserGroupPasswords() {
 
 install() {
   LogAction "Starting server install"
-  LogInfo "Updating steam client"
-  
-  #Steam only installed with proton, will pass silently on wine
-  if [ -d /opt/steamcmd ]; then
-  
-    su steam -s /bin/sh -c "/opt/steamcmd/steamcmd.sh +quit" \
-      || LogWarn "steamcmd self-update failed; using existing steamclient.so"
 
-    if [ ! -f /opt/steamcmd/linux64/steamclient.so ]; then
-      LogError "steamclient.so missing; Steamworks will fail to intialize."
-      exit 1
-    fi
-
-    ln -sf /opt/steamcmd/linux64/steamclient.so /home/steam/.steam/sdk64/steamclient.so
+  if [ "${ENGINE:-wine}" = "proton" ]; then
+    /depotdownloader/DepotDownloader -app 1007 -os linux -osarch 64 -dir /home/steam/steamworks -validate
+    mkdir -p /home/steam/.steam/sdk64
+    ln -sf /home/steam/steamworks/linux64/steamclient.so /home/steam/.steam/sdk64/steamclient.so
   fi
 
   LogInfo "Installing Enshrouded Dedicated Server"

@@ -10,11 +10,12 @@ RUN rm -f /src/global.json && \
     grep -rlE 'net9\.0' /src --include=*.csproj --include=*.props | xargs -r sed -i 's/net9\.0/net10.0/g' && \
     dotnet publish -c Release -r linux-x64 --self-contained true \
       -p:PublishSingleFile=true \
+      -p:DebugType=embedded \
       -o /out
 
 FROM debian:trixie-slim
 
-ENV DEBIAN_FRONTEND=noninteractive
+ARG DEBIAN_FRONTEND=noninteractive
 
 # Install wine because the server is a windows executable and we want to run it on linux
 ARG WINE_BRANCH=stable
@@ -26,16 +27,16 @@ RUN dpkg --add-architecture i386 \
         jq \
         xauth \
         xvfb \
+        procps \
     && mkdir -pm755 /etc/apt/keyrings \
     && curl -o /etc/apt/keyrings/winehq-archive.key https://dl.winehq.org/wine-builds/winehq.key \
     && curl -O --output-dir /etc/apt/sources.list.d/ https://dl.winehq.org/wine-builds/debian/dists/$(grep VERSION_CODENAME= /etc/os-release | cut -d= -f2)/winehq-$(grep VERSION_CODENAME= /etc/os-release | cut -d= -f2).sources \
-    && apt-get update && DEBIAN_FRONTEND="noninteractive" apt-get -y --install-recommends install wine-${WINE_BRANCH} \
+    && apt-get update && apt-get -y --install-recommends install wine-${WINE_BRANCH} \
     && ln -s /opt/wine-$WINE_BRANCH/bin/* /usr/local/bin/ \
     && apt-get autoremove --purge && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
-COPY --from=depotdownloader /out/ /depotdownloader/
-RUN chmod +x /depotdownloader/DepotDownloader
+COPY --from=depotdownloader --chmod=755 /out/ /depotdownloader/
 
 LABEL maintainer="support@indifferentbroccoli.com" \
     name="indifferentbroccoli/enshrouded-server-docker" \
@@ -62,6 +63,6 @@ RUN chmod +x /home/steam/server/*.sh
 WORKDIR /home/steam/server
 
 HEALTHCHECK --start-period=5m \
-    CMD pgrep -f "enshrouded_server" > /dev/null || exit 1
+    CMD pgrep -f "[e]nshrouded_server" > /dev/null || exit 1
 
 ENTRYPOINT ["/home/steam/server/init.sh"]

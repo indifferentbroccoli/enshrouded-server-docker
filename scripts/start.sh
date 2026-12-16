@@ -66,7 +66,7 @@ if [ "${ENGINE:-wine}" = "proton" ]; then
     LogInfo "Engine: Proton GE"
 
     export STEAM_COMPAT_DATA_PATH="/home/steam/proton-prefix"
-    export STEAM_COMPAT_CLIENT_INSTALL_PATH="/home/steam/steamcmd"
+    export STEAM_COMPAT_CLIENT_INSTALL_PATH="/home/steam/steamworks"
     export STEAM_COMPAT_APP_ID="2278520"
     export PROTON_USE_XALIA=0
     export WINEDEBUG="${WINEDEBUG:-fixme-all}"
