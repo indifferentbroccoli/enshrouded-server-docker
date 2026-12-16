@@ -20,6 +20,12 @@ ENV DEBIAN_FRONTEND=noninteractive
 ARG WINE_BRANCH=stable
 
 RUN dpkg --add-architecture i386 \
+    && apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        curl \
+        jq \
+        xauth \
+        xvfb \
     && mkdir -pm755 /etc/apt/keyrings \
     && curl -o /etc/apt/keyrings/winehq-archive.key https://dl.winehq.org/wine-builds/winehq.key \
     && curl -O --output-dir /etc/apt/sources.list.d/ https://dl.winehq.org/wine-builds/debian/dists/$(grep VERSION_CODENAME= /etc/os-release | cut -d= -f2)/winehq-$(grep VERSION_CODENAME= /etc/os-release | cut -d= -f2).sources \
@@ -47,7 +53,8 @@ ENV PUID=1000 \
 
 COPY branding /branding
 
-RUN mkdir -p /home/steam/enshrouded
+RUN useradd -m -u 1000 -s /bin/bash steam && \
+    mkdir -p /home/steam/enshrouded
 
 COPY ./scripts /home/steam/server/
 RUN chmod +x /home/steam/server/*.sh
