@@ -19,12 +19,26 @@ ENV DEBIAN_FRONTEND=noninteractive
 # Install wine because the server is a windows executable and we want to run it on linux
 ARG PROTON_VERSION=GE-Proton11-7
 
-RUN apt-get update && apt-get install -y --no-install-recommends python3 tar curl \
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        python3 \
+        tar \
+        curl \
+        jq \
+        xauth \
+        xvfb \
+        lib32gcc-s1 \
     && mkdir -p /opt/proton \
     && curl -L https://github.com/GloriousEggroll/proton-ge-custom/releases/download/${PROTON_VERSION}/${PROTON_VERSION}-x86_64.tar.gz | tar -xz -C /opt/proton --strip-components=1;
 
 COPY --from=depotdownloader /out/ /depotdownloader/
 RUN chmod +x /depotdownloader/DepotDownloader
+
+RUN useradd -m -u 1000 -s /bin/bash steam \
+    && mkdir -p /opt/steamcmd /home/steam/enshrouded /home/steam/.steam/sdk64 \
+    && curl -fsSL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz \
+        | tar -xz -C /opt/steamcmd \
+    && chown -R steam:steam /opt/steamcmd
 
 LABEL maintainer="support@indifferentbroccoli.com" \
     name="indifferentbroccoli/enshrouded-server-docker" \
@@ -41,8 +55,6 @@ ENV PUID=1000 \
     MAX_PLAYERS=12
 
 COPY branding /branding
-
-RUN mkdir -p /home/steam/enshrouded
 
 COPY ./scripts /home/steam/server/
 RUN chmod +x /home/steam/server/*.sh
