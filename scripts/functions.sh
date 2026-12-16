@@ -65,8 +65,12 @@ CheckUserGroupPasswords() {
 
 install() {
   LogAction "Starting server install"
-  LogInfo "Updating steam client"
-  su steam -s /bin/sh -c "/home/steam/steamcmd/steamcmd.sh +quit"
+
+  if [ "${ENGINE:-wine}" = "proton" ]; then
+    /depotdownloader/DepotDownloader -app 1007 -os linux -osarch 64 -dir /home/steam/steamworks -validate
+    mkdir -p /home/steam/.steam/sdk64
+    ln -sf /home/steam/steamworks/linux64/steamclient.so /home/steam/.steam/sdk64/steamclient.so
+  fi
 
   LogInfo "Installing Enshrouded Dedicated Server"
 

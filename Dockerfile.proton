@@ -1,39 +1,43 @@
-#BUILD THE SERVER IMAGE
-FROM cm2network/steamcmd:root
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS depotdownloader
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl \
-    unzip \
-    procps \
-    jq \
-    xvfb \
-    xauth \
+ARG DEPOT_DOWNLOADER_VERSION=3.4.0
+RUN git clone --depth 1 --branch DepotDownloader_${DEPOT_DOWNLOADER_VERSION} \
+      https://github.com/SteamRE/DepotDownloader.git /src
+
+WORKDIR /src/DepotDownloader
+
+RUN rm -f /src/global.json && \
+    grep -rlE 'net9\.0' /src --include=*.csproj --include=*.props | xargs -r sed -i 's/net9\.0/net10.0/g' && \
+    dotnet publish -c Release -r linux-x64 --self-contained true \
+      -p:PublishSingleFile=true \
+      -p:DebugType=embedded \
+      -o /out
+
+FROM debian:trixie-slim
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+# Install Proton because the server is a windows executable and we want to run it on linux
+ARG PROTON_VERSION=GE-Proton11-7
+
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        python3 \
+        tar \
+        curl \
+        jq \
+        xauth \
+        xvfb \
+        procps \
+    && mkdir -p /opt/proton \
+    && curl -L https://github.com/GloriousEggroll/proton-ge-custom/releases/download/${PROTON_VERSION}/${PROTON_VERSION}-x86_64.tar.gz | tar -xz -C /opt/proton --strip-components=1 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# Install .NET 8 runtime (required for DepotDownloader)
-RUN curl -sL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh && \
-    chmod +x /tmp/dotnet-install.sh && \
-    /tmp/dotnet-install.sh --channel 8.0 --runtime dotnet --install-dir /usr/share/dotnet && \
-    ln -s /usr/share/dotnet/dotnet /usr/bin/dotnet && \
-    rm /tmp/dotnet-install.sh
+COPY --from=depotdownloader --chmod=755 /out/ /depotdownloader/
 
-# Download DepotDownloader
-ARG DEPOT_DOWNLOADER_VERSION=3.4.0
-RUN curl -sL \
-    "https://github.com/SteamRE/DepotDownloader/releases/download/DepotDownloader_${DEPOT_DOWNLOADER_VERSION}/DepotDownloader-linux-x64.zip" \
-    -o /tmp/dd.zip && \
-    mkdir -p /depotdownloader && \
-    unzip /tmp/dd.zip -d /depotdownloader && \
-    chmod +x /depotdownloader/DepotDownloader && \
-    rm /tmp/dd.zip
-
-# Install wine because the server is a windows executable and we want to run it on linux
-ARG PROTON_VERSION=GE-Proton11-7
-
-RUN apt-get update && apt-get install -y --no-install-recommends python3 tar curl \
-    && mkdir -p /opt/proton \
-    && curl -L https://github.com/GloriousEggroll/proton-ge-custom/releases/download/${PROTON_VERSION}/${PROTON_VERSION}-x86_64.tar.gz | tar -xz -C /opt/proton --strip-components=1;
+RUN useradd -m -u 1000 -s /bin/bash steam \
+    && mkdir -p /home/steam/enshrouded
 
 LABEL maintainer="support@indifferentbroccoli.com" \
     name="indifferentbroccoli/enshrouded-server-docker" \
@@ -51,14 +55,12 @@ ENV PUID=1000 \
 
 COPY branding /branding
 
-RUN mkdir -p /home/steam/enshrouded
-
 COPY ./scripts /home/steam/server/
 RUN chmod +x /home/steam/server/*.sh
 
 WORKDIR /home/steam/server
 
 HEALTHCHECK --start-period=5m \
-    CMD pgrep -f "enshrouded_server" > /dev/null || exit 1
+    CMD pgrep -f "[e]nshrouded_server" > /dev/null || exit 1
 
 ENTRYPOINT ["/home/steam/server/init.sh"]
